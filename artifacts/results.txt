@@ -1,0 +1,3 @@
+fixed_offset             s=11 acc=1.000 dcmi=0.494 red=8 ind=0.892 drop=0.000
+fixed_offset             s=22 acc=1.000 dcmi=0.515 red=8 ind=0.990 drop=0.000
+variable_offset          s=11 acc=1.000 dcmi=0.513 red=8 ind=0.434 drop=0.000

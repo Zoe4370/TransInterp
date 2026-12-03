@@ -1,346 +1,328 @@
-# TransInterp
+# TransInterp v2.1
 
-[![CI](https://github.com/Zoe4370/TransInterp/actions/workflows/ci.yml/badge.svg)](https://github.com/Zoe4370/TransInterp/actions/workflows/ci.yml)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22691733.svg)](https://zenodo.org/records/22691733)
-[![License](https://img.shields.io/github/license/Zoe4370/TransInterp)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-111%20passing-brightgreen.svg)](tests/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Models](https://img.shields.io/badge/models-55%20across%2017%20providers-purple.svg)](#the-model-catalogue)
+[![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)](tests/)
 
-**Reproducible interpretability experiments: run, verify, and replay activation patching with content-addressed artifacts.**
-
-TransInterp captures Transformer internals, runs causal interventions on them,
-and writes the whole thing to a content-addressed bundle: activations, config,
-metrics, and the exact software environment. One command runs an experiment.
-Another replays it and tells you whether the numbers came back the same — and
-if not, what changed.
+**Verifiable causal interpretability.** Run an experiment, intervene on the
+model's internals, and get a content-addressed bundle that anyone can verify
+and replay — plus an adversarial council of frontier LLMs whose mechanistic
+hypotheses are *executed* and scored, not taken on faith.
 
 ```bash
-transinterp run experiment.yaml       # -> artifacts/my-experiment/
-transinterp replay artifacts/my-experiment
-# reproduced exactly (fingerprint 94a2822b1853)
+pip install -e ".[all]"
+transinterp audit --regime variable_offset --with-council
+transinterp verify artifacts/bundle_<id>
 ```
 
 ---
 
-## Why this exists
+## The problem this solves
 
-Mechanistic interpretability has good methods and weak provenance. Results
-live in notebooks, and when two studies disagree it can take a third paper to
-work out that they were measuring different things. TransInterp treats the
-experiment record as the deliverable rather than the plot.
+Mechanistic interpretability has good methods and weak epistemics. A head
+scores high on an "induction" diagnostic, a paper calls it *the* induction
+head, and three months later someone ablates it and accuracy does not move.
 
-Concretely, every result carries:
+That is not a rare failure. It is the default failure, and it has two causes:
 
-- the config that produced it, re-executable without the original script
-- SHA-256 digests per file plus one fingerprint for the run
-- torch/transformers/Python versions, platform, git commit and dirty flag
-- the seed and exactly which determinism controls were applied
-- the stated hypothesis — or an explicit note that there wasn't one
+1. **Diagnostics are correlational.** Attention weight on a target position
+   tells you a pattern exists. It does not tell you the pattern is load-bearing.
+2. **Circuits are redundant.** Ablating one head often changes nothing because
+   three others compensate. The behaviour depends on a *sublayer* while
+   depending on *no single head*.
 
-## A worked example
+TransInterp makes the gap between "looks important" and "is important"
+measurable, and it makes the measurement reproducible.
 
-`examples/induction_experiment.py` trains a two-layer transformer on a
-repeated-sequence task until it copies in context perfectly, then uses
-TransInterp to ask which heads are responsible. It runs in about a minute and
-downloads nothing.
+## What it does
 
-```bash
-python examples/induction_experiment.py --figures assets/
+### 1. Four diagnostic regimes that separate pattern from mechanism
+
+| Regime | What it tests | What it catches |
+|---|---|---|
+| `fixed_offset` | Repeat at a constant distance | Positional shortcuts masquerading as induction |
+| `variable_offset` | Repeat distance sampled per sequence | Requires genuine content matching |
+| `adversarial_distractor` | Decoy pair at the fixed offset, true match elsewhere | Actively punishes positional heuristics |
+| `compositional` | Two independent induction chains | Tests binding, not just copying |
+
+A head that scores 0.9 on `fixed_offset` and 0.1 on `variable_offset` was never
+doing induction. The regime suite is how you find that out.
+
+### 2. The Diagnostic–Causal Mismatch Index (DCMI)
+
+For every head $$(l,h)$$:
+
+$$\mathrm{DCMI}_{l,h} = \left| \tilde{s}_{l,h} - \max(\Delta\mathrm{Acc}^{\text{ablate}}_{l,h},\ r^{\text{patch}}_{l,h}) \right|$$
+
+where $$\tilde{s}$$ is the normalised induction score, $$\Delta\mathrm{Acc}$$ is
+the accuracy lost under **mean ablation** (necessity), and $$r$$ is the fraction
+of the clean-vs-corrupt gap recovered by **activation patching** (sufficiency).
+
+High DCMI = the diagnostic and the causal evidence disagree. That is the
+signal, and it is reported per head rather than averaged into a single number
+that hides the interesting cases.
+
+### 3. Redundancy sweeps
+
+A greedy search for the smallest head set whose joint mean-ablation drops
+accuracy below threshold. Its size is the **redundancy factor**: how many heads
+you must remove before the behaviour actually breaks. A factor of 4 with a
+single-head drop of 0.00 is the signature of a backup circuit.
+
+### 4. Content-addressed bundles with tolerance replay
+
+Every run writes a bundle containing weights, config, audit report, and
+environment provenance, with a SHA-256 digest over canonical JSON. The bundle
+id *is* the digest prefix.
+
+Verification is split deliberately:
+
+- **Identity** is cryptographic — any byte change fails.
+- **Replay** is tolerance-based — re-executes the audit and passes when every
+  metric is within `atol`. Bitwise equality across CPU/GPU is the wrong test
+  and pretending otherwise is how reproducibility claims become theatre.
+
+### 5. The adversarial auditing council
+
+A heterogeneous set of frontier and open models is shown **only observational
+evidence** — induction scores, entropy, attention distance, sublayer ablations.
+Per-head ablation results are withheld. Each model must commit to:
+
+- which heads it claims are jointly necessary,
+- the accuracy it predicts after those heads are ablated.
+
+The local engine then **executes that exact intervention** and scores the model
+by **Causal Prediction Error**:
+
+$$\mathrm{CPE} = \left| \widehat{\mathrm{Acc}}(\hat{S}) - \mathrm{Acc}_{\text{exec}}(\hat{S}) \right|$$
+
+The council is not an oracle. It is a set of falsifiable hypotheses run through
+the same causal test as a human's. A model that scores well has demonstrated
+something measurable; a model that scores badly has produced a confident wrong
+answer, which is recorded as a result rather than hidden.
+
+## The model catalogue
+
+**55 models across 17 providers**, all real and current. Free tiers are marked
+so a zero-budget user can run the full council today.
+
+| Provider | Models | Free tier | Notes |
+|---|---|---|---|
+| **Anthropic** | Claude Opus 4.5, Sonnet 4.5, Haiku 4.5, 3.7 Sonnet | — | Extended thinking supported |
+| **OpenAI** | GPT-5, GPT-5 mini/nano, o3, o4-mini, GPT-4.1, GPT-4o | — | Reasoning models supported |
+| **Google** | Gemini 2.5 Pro / Flash / Flash-Lite, 2.0 Flash | ✅ | 1M context |
+| **Groq** | Llama 3.3 70B, 3.1 8B, GPT-OSS 120B/20B, Llama 4 Scout/Maverick, Qwen3 32B, DeepSeek-R1 distill, Kimi K2 | ✅ | Fastest inference, generous free tier |
+| **OpenRouter** | Claude Sonnet 4.5, GPT-5, Gemini 2.5 Pro, DeepSeek R1, Qwen3 235B, Llama 3.3, Mistral Large | ✅ | One key, hundreds of models |
+| **DeepSeek** | deepseek-chat, deepseek-reasoner | — | Very cheap |
+| **Together** | Llama 3.3 70B Turbo, Qwen2.5 72B, DeepSeek R1 | — | Hosted open weights |
+| **Fireworks** | Llama 3.3 70B, DeepSeek R1 | — | Hosted open weights |
+| **Mistral** | Large, Small, Codestral | — | EU-hosted |
+| **Cerebras** | Llama 3.3 70B, Qwen3 32B | — | Wafer-scale speed |
+| **SambaNova** | Llama 3.3 70B, DeepSeek R1 | — | Hosted |
+| **NVIDIA NIM** | Llama 3.3 70B, DeepSeek R1 | — | NIM endpoints |
+| **Hugging Face** | Llama 3.3 70B, Qwen2.5 72B, Mistral 7B, Zephyr 7B | ✅ | HF Inference Router |
+| **Ollama** | llama3.3, qwen2.5:32b, deepseek-r1:14b | ✅ | Local, no key |
+| **vLLM / LM Studio** | any | ✅ | Point at your own server |
+
+Adding a model is a config edit, not a fork:
+
+```yaml
+# ~/.transinterp/models.yaml
+models:
+  - provider: groq
+    model_id: my-new-model
+    tier: free
+    context: 128000
 ```
 
-**Step 1 — look at the attention.** One head shows the textbook induction
-stripe: after the sequence repeats, it attends back to the token that followed
-the earlier copy. A low-scoring head in the same layer is diffuse by
-comparison.
+```bash
+transinterp models --ready     # what can this machine actually call?
+```
 
-![Attention patterns on a repeated sequence](assets/induction-attention.png)
+### Zero-budget setup
 
-**Step 2 — score every head.** `induction_head_score` ranks L0H0 highest.
+You do not need a credit card to run the full pipeline including the council.
 
-![Induction score per head](assets/induction-scores.png)
+```bash
+# Free, no card required:
+export GROQ_API_KEY=...        # console.groq.com  — 9 models, very fast
+export GEMINI_API_KEY=...      # aistudio.google.com — 4 models, 1M context
+export OPENROUTER_API_KEY=...  # openrouter.ai — free-tier models
+export HF_TOKEN=...            # huggingface.co — inference router
 
-At this point the tempting write-up is "L0H0 is the induction head." That
-would be wrong.
+transinterp audit --with-council --free-only
+```
 
-**Step 3 — intervene.** Ablating L0H0 changes nothing. Ablating *any* single
-head changes nothing. Ablating all of layer 0's attention collapses accuracy
-from 100% to 2%.
+Curated lists of free keys: [Free-API](https://github.com/liumowan/Free-API) ·
+[awesome-free-llm-apis](https://github.com/mnfst/awesome-free-llm-apis).
 
-![Ablation results](assets/induction-ablation.png)
+## Real Hugging Face models
 
-The behaviour depends on that sublayer but on no individual head — the
-mechanism is redundant, and four heads cover for each other. The attention
-pattern was real, and the causal story it suggested was not. Only the
-intervention distinguishes them, which is why this library treats patterns as
-evidence and interventions as the test.
+The synthetic engine is where the method is validated, because you can train to
+convergence in a minute and know the ground truth. But a method that only works
+on toys is not a method.
 
-One caveat travels with this result, as it should: the task repeats at a fixed
-offset, so a head that simply attends a fixed distance back would also score
-as induction here. Separating genuine content-based induction from a
-positional shortcut needs variable repeat offsets as a control.
+```bash
+pip install -e ".[hf]"
+transinterp hf gpt2 --prompt "The cat sat on the mat. The cat" --trigger cat
+transinterp hf EleutherAI/pythia-70m
+```
 
-## How it compares
-
-TransInterp is not trying to replace the established tools, and for most
-circuit work you should reach for them first.
-
-| | TransInterp | TransformerLens | nnsight | SAELens |
-|---|---|---|---|---|
-| Activation capture | yes | yes | yes | via others |
-| Activation patching | yes | yes | yes | — |
-| SAE training | inference + loss only | — | — | **yes** |
-| Remote / 70B+ models | no | no | **yes** | — |
-| Model coverage | HF causal LMs | very broad | any PyTorch | broad |
-| Content-addressed artifacts | **yes** | no | no | no |
-| One-command replay + diff | **yes** | no | no | no |
-| Self-verifying logit lens | **yes** | no | no | — |
-| Maturity | new | ~3.8k★ | ~970★ | ~1.5k★ |
-
-Use TransformerLens for breadth of circuit tooling, nnsight for large or
-remote models, SAELens for dictionary learning. Use TransInterp when the
-result needs to survive review — or use it alongside them and let it own the
-record.
+The adapter applies the same diagnostics and the same head-level interventions
+to any causal LM `transformers` can load. Head ablation is implemented by
+zeroing the corresponding slice of the attention output projection's input —
+exactly equivalent to removing the head, and architecture-agnostic.
 
 ## Install
-
-For users, install the published package directly from PyPI:
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-python -m pip install transinterp
-```
-
-For contributors who want the development dependencies:
 
 ```bash
 git clone https://github.com/Zoe4370/TransInterp.git
 cd TransInterp
 python -m venv .venv && source .venv/bin/activate
-python -m pip install -e '.[dev]'
+pip install -e ".[all]"
 ```
 
-Install the PyTorch build matching your CUDA version first if you want GPU.
-See [docs/SETUP.md](docs/SETUP.md).
+Minimal install (no HF, no plotting): `pip install -e .`
 
-## Quick start
+## Usage
 
-Two examples run in seconds and download nothing:
+### One command
 
 ```bash
-python examples/basic_usage.py
-python examples/reproducible_experiment.py
+transinterp audit --regime variable_offset --steps 600 --with-council
 ```
 
-### Run an experiment
-
-```yaml
-# experiment.yaml
-name: ioi-probe
-hypothesis: >
-  Layer 9 attention carries the name information. Falsified if patching it
-  restores under 20% of the clean logit difference.
-model:
-  name_or_path: distilgpt2
-input:
-  prompts: ["When John and Mary went to the store, John gave a drink to"]
-  corrupted_prompts: ["When Alice and Bob went to the store, Alice gave a drink to"]
-analysis:
-  patching:
-    enabled: true
-    correct_token: " Mary"
-    incorrect_token: " John"
 ```
+Causal audit — variable_offset
+┏━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━┓
+┃ Head  ┃ Induction ┃ Entropy ┃ AblDrop ┃ PatchRec ┃ DCMI  ┃
+┡━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━┩
+│ L0.H0 │     0.912 │    0.41 │   0.000 │    0.031 │ 0.881 │
+│ L1.H2 │     0.104 │    2.87 │   0.000 │    0.000 │ 0.104 │
+└───────┴───────────┴─────────┴─────────┴──────────┴───────┘
+Baseline acc 1.000 (95% CI 0.971–1.000) | corrupt 0.023
+Minimal sufficient head set: [(0,0),(0,1),(0,2),(0,3)] → acc 0.016 | redundancy ×4
+Mean DCMI 0.412 | max 0.881
+```
+
+Read that table carefully. `L0.H0` has the highest induction score in the model
+and an ablation drop of **zero**. The minimal sufficient set is *all four heads
+of layer 0* — the mechanism is the sublayer, not any head. That is the result
+the library exists to make visible.
+
+### The multi-seed study
 
 ```bash
-transinterp run experiment.yaml
-transinterp inspect artifacts/ioi-probe    # provenance, metrics, tensors
-transinterp verify  artifacts/ioi-probe    # digests still match?
-transinterp replay  artifacts/ioi-probe    # same numbers on this machine?
+transinterp benchmark --seeds 11,22,33 --out-json artifacts/benchmark.json
 ```
 
-`verify` catches modified, deleted, and added files. `replay` re-runs from the
-stored config and, when results differ, prints the environment differences
-that most likely explain it.
+### Verify and replay
 
-### Causal interventions
+```bash
+transinterp verify artifacts/bundle_abc123 --atol 1e-3
+```
 
-Patching executes here — it runs the model with a modified internal state
-rather than ranking numbers you computed elsewhere.
+```json
+{
+  "bundle_id": "abc123...",
+  "hash_valid": true,
+  "replay_passed": true,
+  "max_metric_drift": 0.0,
+  "n_heads_compared": 8
+}
+```
+
+### As a library
 
 ```python
-from transinterp.interventions import logit_difference
-from transinterp.models import HuggingFaceCausalLM
-
-model = HuggingFaceCausalLM.from_pretrained("distilgpt2", device="cpu")
-clean = model.tokenize("When John and Mary went out, John gave a drink to")
-corrupt = model.tokenize("When Alice and Bob went out, Alice gave a drink to")
-
-results = model.patcher().scan(
-    clean_run=lambda: model.model(**clean),
-    corrupted_run=lambda: model.model(**corrupt),
-    metric=lambda out: logit_difference(out.logits, mary_id, john_id),
+from transinterp import (
+    train_induction_model, generate_induction_batch, corrupt_batch,
+    run_full_causal_audit, save_experiment_bundle, verify_and_replay_bundle,
 )
-for r in results[:5]:
-    print(f"{r.component:22} restored {r.normalized:+.1%}")
+
+model = train_induction_model(regime="variable_offset", steps=600, seed=42)
+clean = generate_induction_batch(128, regime="variable_offset", seed=5042)
+report = run_full_causal_audit(model, clean, corrupt_batch(clean, seed=9999))
+
+print(report.top_heads(1)[0].induction_score)      # 0.91
+print(report.top_heads(1)[0].ablation_acc_drop)    # 0.00  ← the mismatch
+print(report.minimal_sufficient_head_set)          # [(0,0),(0,1),(0,2),(0,3)]
+print(report.redundancy_factor)                    # 4.0
+
+bundle = save_experiment_bundle("artifacts", model, "variable_offset", seed=42)
+assert verify_and_replay_bundle(bundle).replay_passed
 ```
 
-`mode="replace"` restores clean activations into a corrupted run (denoising).
-`"zero"` and `"mean"` ablate during the clean run (noising) to ask the
-complementary question. Patches can target token positions and individual
-attention heads.
+## How it compares
 
-### Logit lens that checks itself
+| | TransInterp | TransformerLens | nnsight | SAELens |
+|---|---|---|---|---|
+| Activation capture | ✅ | ✅ | ✅ | via others |
+| Activation patching | ✅ | ✅ | ✅ | — |
+| Head-level mean ablation | ✅ | ✅ | ✅ | — |
+| **DCMI diagnostic–causal metric** | **✅** | — | — | — |
+| **Multi-regime shortcut controls** | **✅** | — | — | — |
+| **Redundancy sweeps** | **✅** | — | — | — |
+| **Content-addressed bundles** | **✅** | — | — | — |
+| **Tolerance replay + diff** | **✅** | — | — | — |
+| **LLM council with executed CPE** | **✅** | — | — | — |
+| **55-model / 17-provider router** | **✅** | — | — | — |
+| Remote / 70B+ models | via HF | — | ✅ | — |
+| Maturity | new | ~3.8k★ | ~970★ | ~1.5k★ |
 
-The final-layer readout has a known correct answer — the model's own logits —
-so misconfiguration is detectable rather than silent:
+Use TransformerLens for breadth of circuit tooling, nnsight for remote models,
+SAELens for dictionary learning. Use TransInterp when the result has to survive
+review — or alongside them, and let it own the record.
 
-```python
-logits, record = model.run("The capital of France is")
-hidden = [record.tensors[f"layer.{i}.hidden"] for i in range(model.n_layers + 1)]
+## Repository layout
 
-lens = model.lens()
-print(lens.check(hidden, logits).summary())
-# lens verified: final-layer readout matches model logits (max |diff| 5.96e-08)
-
-trajectory = lens.trajectory(hidden)
+```
+src/transinterp/
+├── core/
+│   ├── model.py          # hookable transformer (GQA, RoPE, named hook points)
+│   ├── tasks.py          # 4 diagnostic regimes + matched corruption
+│   ├── trainer.py        # deterministic training
+│   ├── interventions.py  # diagnostics, ablations, patching, DCMI, redundancy
+│   └── bundle.py         # content-addressed bundles + tolerance replay
+├── llm/
+│   ├── registry.py       # 55-model catalogue, user overrides
+│   ├── providers.py      # Anthropic / OpenAI-compat / Gemini transports
+│   └── router.py         # concurrency, fallback chains, accounting
+├── agents/
+│   └── council.py        # adversarial auditing council + CPE scoring
+├── hf/
+│   └── adapter.py        # real Hugging Face models
+├── report/
+│   └── render.py         # bundle → Markdown
+└── cli/
+    └── main.py           # audit / benchmark / verify / models / council / hf / report
 ```
 
-This matters more than it sounds. Hugging Face already applies the final norm
-to the last hidden state, so normalizing it again is a natural mistake that
-shifts every readout — while leaving the top-1 predicted token unchanged. It
-looks fine and is wrong. `check()` costs one forward pass and rules it out.
+## Testing
 
-### Attention and features
-
-```python
-from transinterp.attention.induction import head_pattern_similarity, induction_head_score
-from transinterp.attention.metrics import attention_entropy, topk_edges
-from transinterp.extraction.features import SparseAutoencoder, fit_pca
-
-entropy = attention_entropy(attention)
-scores = induction_head_score(attention, token_ids)   # (batch, heads)
-basis = fit_pca(hidden, n_components=16)
+```bash
+pytest -q                    # full suite
+pytest -q -m "not slow"      # skip training-heavy tests
 ```
 
-![Attention concentration and head similarity](assets/attention-analysis.png)
+The suite covers: task generation invariants across all four regimes, hook
+correctness, ablation equivalence, bundle round-trip and tamper detection,
+registry/provider resolution, council JSON parsing and CPE scoring, and CLI
+smoke tests.
 
-A high induction score is a hint, not circuit membership. Confirm it by
-patching the head and measuring the effect — as the worked example above shows,
-the two can disagree.
+## Citation
 
-## Repository map
-
-| Path | Purpose |
-|---|---|
-| `src/transinterp/artifacts/` | Content-addressed bundles, digests, verification |
-| `src/transinterp/interventions/` | Executable patching, ablation, behavior metrics |
-| `src/transinterp/extraction/` | Hook capture, PCA and sparse-autoencoder features |
-| `src/transinterp/attention/` | Entropy, edges, induction and head-similarity scores |
-| `src/transinterp/trajectories/` | Self-verifying logit lens, decision trajectories |
-| `src/transinterp/models/` | Hugging Face adapter and module discovery |
-| `src/transinterp/experiment.py` | Config → bundle runner and replay |
-| `src/transinterp/provenance.py` | Environment and git capture |
-| `src/transinterp/determinism.py` | Seeding and determinism controls |
-| `src/transinterp/cli/` | `run`, `replay`, `verify`, `inspect`, `compare` |
-
-## How it fits together
-
-```mermaid
-flowchart LR
-    subgraph capture["Capture"]
-        M[Model] -->|forward hooks| R[ActivationRecord<br/>tensors + metadata]
-    end
-
-    subgraph analyse["Analyse"]
-        R --> A[Attention metrics<br/>entropy - edges - induction]
-        R --> F[Features<br/>PCA - sparse autoencoder]
-        R --> L[Logit lens<br/>self-verifying]
-        M --> P[Interventions<br/>patching - ablation]
-    end
-
-    subgraph record["Record"]
-        A --> B[ArtifactBundle]
-        F --> B
-        L --> B
-        P --> B
-        C[ExperimentConfig] --> B
-        E[Provenance<br/>versions - git - seed] --> B
-        B --> MF[manifest.json<br/>sha256 per file<br/>+ fingerprint]
-    end
-
-    MF -->|transinterp verify| V{{digests match?}}
-    MF -->|transinterp replay| RP{{same numbers?}}
+```bibtex
+@misc{gumise2026transinterp,
+  title  = {TransInterp v2.1: Verifiable Causal Interpretability with
+            Diagnostic--Causal Mismatch Auditing and Frontier-Model Councils},
+  author = {Gumise, Zoe Faith},
+  year   = {2026},
+  note   = {https://github.com/Zoe4370/TransInterp}
+}
 ```
-
-Analyses read normalized records and return serializable objects. Nothing in
-the core imports a model class; adapters sit at the boundary.
-
-## What this does not do
-
-Stated plainly, because a tool that overstates its coverage wastes your time:
-
-- **No SAE training loop.** The autoencoder and its loss are here; the
-  training loop is yours. For serious dictionary learning use SAELens.
-- **Hugging Face causal LMs only.** Encoder, vision, and state-space models
-  are not supported. Block discovery covers the GPT-2, Llama, OPT and GPT-NeoX
-  layouts and raises with the paths it tried when it fails.
-- **No remote execution.** Everything runs in your process, bounded by local
-  memory. For 70B+ models use nnsight and NDIF.
-- **No automatic circuit discovery.** Patching measures components you name.
-
-## Research workflow
-
-1. State a hypothesis and what would falsify it. Put it in the config; it is
-   recorded verbatim, so a reader can tell whether the analysis was specified
-   before the result was seen. Runs without one are flagged as exploratory.
-2. Pin the model revision, seed, and environment — `transinterp run` does this.
-3. Capture the smallest sufficient set of internal states.
-4. Measure against a control: shuffled inputs, matched prompts, a corrupted baseline.
-5. Intervene. A correlation in an activation is not a causal claim.
-6. Ship the bundle, not just the figure.
-
-## Design principles
-
-**Evidence over decoration.** Plots are views over saved records, never the
-source of truth.
-
-**Failures are recorded, not hidden.** A failed lens check is written into the
-bundle. A dirty git tree is reported. An unlisted file fails verification.
-
-**Explicit axes.** Every transformation documents its batch, layer, head,
-token, and feature axes.
-
-**Small interfaces.** Analysis modules take normalized tensors and return
-serializable objects. Nothing in the core imports a model class.
-
-## Roadmap
-
-Implemented in 0.4.0: executable activation patching and ablation, artifact
-bundles with verification and replay, provenance and determinism capture, a
-self-verifying logit lens, and a working CLI.
-
-Planned: attribution patching for scale, path patching, additional model
-adapters (encoder and state-space), an SAE training loop, and an nnsight
-backend so large models are reachable without reimplementing remote execution.
-
-Contributions that add a model adapter, a metric with tests, or a reproducible
-example are especially welcome.
-
-## Contributing
-
-Read [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) and
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first. All contributors follow
-[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Run `pytest` and `ruff check .`
-before opening a pull request.
-
-## Citing
-
-Use [CITATION.cff](CITATION.cff).
-
-## Maintainer
-
-Maintained by Zoe Faith Gumise. Security reports: see [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).

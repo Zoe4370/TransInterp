@@ -1,0 +1,452 @@
+{
+  "runs": [
+    {
+      "regime": "fixed_offset",
+      "seed": 11,
+      "held_out_accuracy": 1.0,
+      "baseline_accuracy": 1.0,
+      "baseline_ci": [
+        1.0,
+        1.0
+      ],
+      "corrupt_accuracy": 1.0,
+      "mean_dcmi": 0.49419858729872856,
+      "max_dcmi": 1.0,
+      "redundancy_factor": 8.0,
+      "minimal_set": [
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "minimal_set_acc": 0.0625,
+      "sublayer": {
+        "L0.attn_out": 0.0625,
+        "L0.mlp_out": 1.0,
+        "L1.attn_out": 1.0,
+        "L1.mlp_out": 1.0
+      },
+      "top_head": "L0.H3",
+      "top_head_induction": 0.8917309045791626,
+      "top_head_ablation_drop": 0.0,
+      "top_head_patch": 0.0,
+      "heads": [
+        {
+          "layer": 0,
+          "head": 0,
+          "induction_score": 0.7885729074478149,
+          "attention_entropy": 0.9500712156295776,
+          "mean_attention_distance": 9.45293140411377,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.0005387477576732635,
+          "patch_recovery": 0.0,
+          "dcmi": 0.8843171223497841
+        },
+        {
+          "layer": 0,
+          "head": 1,
+          "induction_score": 0.7437609434127808,
+          "attention_entropy": 1.152683973312378,
+          "mean_attention_distance": 9.741388320922852,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.00034969684202224016,
+          "patch_recovery": 0.0,
+          "dcmi": 0.8340643344236076
+        },
+        {
+          "layer": 0,
+          "head": 2,
+          "induction_score": 0.8724976181983948,
+          "attention_entropy": 0.6100956797599792,
+          "mean_attention_distance": 9.442569732666016,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.000699709402397275,
+          "patch_recovery": 0.0,
+          "dcmi": 0.9784315130472633
+        },
+        {
+          "layer": 0,
+          "head": 3,
+          "induction_score": 0.8917309045791626,
+          "attention_entropy": 0.5235341787338257,
+          "mean_attention_distance": 9.369283676147461,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.0021796799264848232,
+          "patch_recovery": 0.0,
+          "dcmi": 1.0
+        },
+        {
+          "layer": 1,
+          "head": 0,
+          "induction_score": 0.04497545212507248,
+          "attention_entropy": 2.6799566745758057,
+          "mean_attention_distance": 9.393640518188477,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 5.983350092719775e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.05043612584706581
+        },
+        {
+          "layer": 1,
+          "head": 1,
+          "induction_score": 0.06127313897013664,
+          "attention_entropy": 2.7930259704589844,
+          "mean_attention_distance": 9.343144416809082,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 3.7178110687818844e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.068712588803966
+        },
+        {
+          "layer": 1,
+          "head": 2,
+          "induction_score": 0.05721498280763626,
+          "attention_entropy": 2.7182345390319824,
+          "mean_attention_distance": 8.816688537597656,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 4.876611455983948e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.0641617134875884
+        },
+        {
+          "layer": 1,
+          "head": 3,
+          "induction_score": 0.06551127880811691,
+          "attention_entropy": 2.8201913833618164,
+          "mean_attention_distance": 8.677111625671387,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 3.9077349356375635e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.07346530043055294
+        }
+      ]
+    },
+    {
+      "regime": "fixed_offset",
+      "seed": 22,
+      "held_out_accuracy": 1.0,
+      "baseline_accuracy": 1.0,
+      "baseline_ci": [
+        1.0,
+        1.0
+      ],
+      "corrupt_accuracy": 1.0,
+      "mean_dcmi": 0.5148888142399328,
+      "max_dcmi": 1.0,
+      "redundancy_factor": 8.0,
+      "minimal_set": [
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "minimal_set_acc": 0.03125,
+      "sublayer": {
+        "L0.attn_out": 0.03125,
+        "L0.mlp_out": 1.0,
+        "L1.attn_out": 1.0,
+        "L1.mlp_out": 1.0
+      },
+      "top_head": "L0.H1",
+      "top_head_induction": 0.9897150993347168,
+      "top_head_ablation_drop": 0.0,
+      "top_head_patch": 0.0,
+      "heads": [
+        {
+          "layer": 0,
+          "head": 0,
+          "induction_score": 0.977326512336731,
+          "attention_entropy": 0.13488420844078064,
+          "mean_attention_distance": 9.071595191955566,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.000901515712030232,
+          "patch_recovery": 0.0,
+          "dcmi": 0.987482673542807
+        },
+        {
+          "layer": 0,
+          "head": 1,
+          "induction_score": 0.9897150993347168,
+          "attention_entropy": 0.06711374223232269,
+          "mean_attention_distance": 9.042142868041992,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.0008069478208199143,
+          "patch_recovery": 0.0,
+          "dcmi": 1.0
+        },
+        {
+          "layer": 0,
+          "head": 2,
+          "induction_score": 0.9770006537437439,
+          "attention_entropy": 0.1393822729587555,
+          "mean_attention_distance": 9.077127456665039,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.0005428880685940385,
+          "patch_recovery": 0.0,
+          "dcmi": 0.98715342869931
+        },
+        {
+          "layer": 0,
+          "head": 3,
+          "induction_score": 0.9742030501365662,
+          "attention_entropy": 0.15900394320487976,
+          "mean_attention_distance": 9.08319091796875,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.0006181909120641649,
+          "patch_recovery": 0.0,
+          "dcmi": 0.9843267530134907
+        },
+        {
+          "layer": 1,
+          "head": 0,
+          "induction_score": 0.039323367178440094,
+          "attention_entropy": 2.760291337966919,
+          "mean_attention_distance": 8.405755996704102,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 7.616462426085491e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.0397320069228742
+        },
+        {
+          "layer": 1,
+          "head": 1,
+          "induction_score": 0.04065988212823868,
+          "attention_entropy": 2.8228375911712646,
+          "mean_attention_distance": 8.434547424316406,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 6.964857675484382e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.04108241064076937
+        },
+        {
+          "layer": 1,
+          "head": 2,
+          "induction_score": 0.0338716134428978,
+          "attention_entropy": 2.60567569732666,
+          "mean_attention_distance": 7.823564529418945,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 7.1795830081100576e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.03422359976690886
+        },
+        {
+          "layer": 1,
+          "head": 3,
+          "induction_score": 0.04464569315314293,
+          "attention_entropy": 2.7941174507141113,
+          "mean_attention_distance": 8.503129959106445,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 5.734415026381612e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.045109641333302496
+        }
+      ]
+    },
+    {
+      "regime": "variable_offset",
+      "seed": 11,
+      "held_out_accuracy": 1.0,
+      "baseline_accuracy": 1.0,
+      "baseline_ci": [
+        1.0,
+        1.0
+      ],
+      "corrupt_accuracy": 1.0,
+      "mean_dcmi": 0.513145222304059,
+      "max_dcmi": 1.0,
+      "redundancy_factor": 8.0,
+      "minimal_set": [
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "minimal_set_acc": 0.015625,
+      "sublayer": {
+        "L0.attn_out": 0.015625,
+        "L0.mlp_out": 1.0,
+        "L1.attn_out": 1.0,
+        "L1.mlp_out": 1.0
+      },
+      "top_head": "L0.H1",
+      "top_head_induction": 0.4340679943561554,
+      "top_head_ablation_drop": 0.0,
+      "top_head_patch": 0.0,
+      "heads": [
+        {
+          "layer": 0,
+          "head": 0,
+          "induction_score": 0.385542094707489,
+          "attention_entropy": 1.5308564901351929,
+          "mean_attention_distance": 15.120277404785156,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.0005052749766036868,
+          "patch_recovery": 0.0,
+          "dcmi": 0.8882066858657849
+        },
+        {
+          "layer": 0,
+          "head": 1,
+          "induction_score": 0.4340679943561554,
+          "attention_entropy": 1.5434646606445312,
+          "mean_attention_distance": 14.25244140625,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.000541504705324769,
+          "patch_recovery": 0.0,
+          "dcmi": 1.0
+        },
+        {
+          "layer": 0,
+          "head": 2,
+          "induction_score": 0.4258584976196289,
+          "attention_entropy": 1.4492825269699097,
+          "mean_attention_distance": 15.300436973571777,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.0005663826013915241,
+          "patch_recovery": 0.0,
+          "dcmi": 0.9810870719719764
+        },
+        {
+          "layer": 0,
+          "head": 3,
+          "induction_score": 0.4154205322265625,
+          "attention_entropy": 1.5579124689102173,
+          "mean_attention_distance": 14.603506088256836,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 0.0020442663226276636,
+          "patch_recovery": 0.0,
+          "dcmi": 0.9570402278627976
+        },
+        {
+          "layer": 1,
+          "head": 0,
+          "induction_score": 0.034638483077287674,
+          "attention_entropy": 3.0074329376220703,
+          "mean_attention_distance": 12.582623481750488,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 6.991605005168822e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.07979967085264202
+        },
+        {
+          "layer": 1,
+          "head": 1,
+          "induction_score": 0.03088400512933731,
+          "attention_entropy": 3.0734269618988037,
+          "mean_attention_distance": 11.795631408691406,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 4.077231551491423e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.07115015511601346
+        },
+        {
+          "layer": 1,
+          "head": 2,
+          "induction_score": 0.03880983218550682,
+          "attention_entropy": 3.1178107261657715,
+          "mean_attention_distance": 12.387989044189453,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 3.925973032892216e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.0894095687544821
+        },
+        {
+          "layer": 1,
+          "head": 3,
+          "induction_score": 0.016697900369763374,
+          "attention_entropy": 2.5094900131225586,
+          "mean_attention_distance": 10.701955795288086,
+          "ablation_acc_drop": 0.0,
+          "ablation_kl": 6.484779078164138e-06,
+          "patch_recovery": 0.0,
+          "dcmi": 0.038468398008775204
+        }
+      ]
+    }
+  ],
+  "elapsed_s": 87.2
+}

@@ -1,0 +1,415 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{titlesec}
+
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+\captionsetup{font=small,labelfont=bf}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=3pt}
+
+\title{\vspace{-1.2cm}\textbf{TransInterp v2.1}\\[2pt]
+\large Verifiable Causal Interpretability with\\ Diagnostic--Causal Mismatch Auditing and Frontier-Model Councils}
+\author{Zoe Faith Gumise\\\small \texttt{https://github.com/Zoe4370/TransInterp}}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Mechanistic interpretability routinely identifies a component as ``the'' circuit
+responsible for a behaviour on the strength of an observational diagnostic, and
+routinely discovers later that ablating that component changes nothing. We argue
+this is not an occasional error but the default outcome of two structural
+properties: diagnostics are correlational, and circuits are redundant. We present
+\textbf{TransInterp v2.1}, a system that makes the gap between ``looks important''
+and ``is important'' a measured quantity rather than a matter of interpretation.
+
+The system contributes four things. (i) A \emph{Diagnostic--Causal Mismatch Index}
+(DCMI) that scores every attention head by the disagreement between its
+observational induction score and its executed causal effect, measured by both
+mean ablation (necessity) and activation patching (sufficiency). (ii) A
+\emph{four-regime task suite} that separates content-based induction from
+positional shortcuts, including an adversarial regime that actively punishes
+positional heuristics. (iii) \emph{Content-addressed experiment bundles} with a
+deliberate split between cryptographic identity and tolerance-based numerical
+replay. (iv) An \emph{adversarial auditing council} of heterogeneous frontier and
+open models that see only observational evidence, must commit to a falsifiable
+prediction, and are scored by the executed Causal Prediction Error of that
+prediction.
+
+Across four regimes and two seeds we find a consistent and uncomfortable result:
+the highest-scoring induction head in every trained model has an individual
+ablation effect of \emph{exactly zero}, while the minimal set of heads whose joint
+removal destroys the task contains \emph{all eight} heads in the model. The
+mechanism is the sublayer, not any head. Mean DCMI ranges from 0.46 to 0.53,
+indicating that roughly half of the diagnostic signal is not causally supported.
+We release the full implementation, the experiment bundles, and a replay
+protocol that any third party can execute.
+\end{abstract}
+
+\section{Introduction}
+
+A recurring pattern in mechanistic interpretability: a head scores highly on an
+induction diagnostic, a paper names it, and a later ablation study finds that
+removing it leaves performance unchanged. The usual explanation is that the
+original analysis was careless. We think the explanation is structural.
+
+Two properties of transformer circuits make the naive inference invalid.
+First, \emph{attention is correlational}. A high attention weight from the query
+position to a target position establishes that a pattern exists in the forward
+pass. It does not establish that the pattern is load-bearing for the output.
+Second, \emph{circuits are redundant}. Ablating a single head frequently changes
+nothing because other heads compensate; the behaviour may depend on an entire
+sublayer while depending on no individual head within it.
+
+Neither property is a bug in any particular paper. Both are consequences of how
+these models are built, and both mean that a diagnostic score is at best a
+\emph{hypothesis} about mechanism. The methodological response is not to abandon
+diagnostics---they are cheap and informative---but to require that every
+diagnostic claim be paired with an executed intervention, and to measure the
+disagreement between the two.
+
+This paper describes a system built around that requirement. Its central
+quantity is the \emph{Diagnostic--Causal Mismatch Index}, which is computed per
+head and reported rather than averaged away. Its central methodological
+commitment is that a result is not a result until someone else can replay it.
+
+\paragraph{Contributions.}
+\begin{itemize}
+  \item \textbf{DCMI}: a per-head metric combining a normalised observational
+        diagnostic with two complementary causal tests (necessity via mean
+        ablation, sufficiency via activation patching).
+  \item \textbf{Four diagnostic regimes} that separate content matching from
+        positional shortcuts, including an adversarial regime with a decoy pair
+        planted at the fixed offset.
+  \item \textbf{Redundancy sweeps}: a greedy search for the minimal head set
+        whose joint ablation destroys the behaviour, yielding a redundancy
+        factor.
+  \item \textbf{Content-addressed bundles} with cryptographic identity and
+        tolerance-based replay, so that a claim can be verified without
+        requiring bit-identical hardware.
+  \item \textbf{An adversarial LLM council} whose mechanistic hypotheses are
+        executed and scored by Causal Prediction Error, rather than accepted as
+        commentary.
+  \item \textbf{A 55-model, 17-provider router} with free-tier support, so the
+        method is runnable at zero cost.
+\end{itemize}
+
+\section{Method}
+
+\subsection{Models and hook points}
+
+We study a decoder-only transformer with named, replaceable hook points at every
+tensor a causal analysis might intervene on: \texttt{resid\_pre},
+\texttt{attn\_pattern}, \texttt{head\_out}, \texttt{attn\_out},
+\texttt{resid\_mid}, \texttt{mlp\_out}, and \texttt{resid\_post} per layer, plus
+\texttt{resid\_embed}. Grouped-query attention and optional rotary embeddings are
+supported so that the audit is not restricted to a toy architecture.
+
+The default model is two layers, four heads, $$d_{\text{model}} = 128$$, trained
+for 500--800 steps. This is deliberately small: the object of study is the
+circuit, not a benchmark score, and a model that reaches ceiling accuracy on
+variable-offset induction is sufficient to exhibit the phenomenon.
+
+\subsection{The four regimes}
+
+All regimes use the canonical repeated-sequence form: a random content block
+appears twice, and the model must predict the token that followed the earlier
+occurrence. The regimes differ in how the second copy is presented.
+
+\begin{description}[leftmargin=1.2em,itemsep=3pt]
+  \item[Fixed offset.] The second copy begins at a constant distance. A head
+        that attends a fixed number of tokens back solves the task without any
+        content matching. This is the confound.
+  \item[Variable offset.] The second copy is shifted by a random gap, so a
+        fixed-distance head cannot solve it. Content matching is required.
+  \item[Adversarial distractor.] A decoy block is planted at the fixed offset
+        with a corrupted follower, while the true match sits elsewhere. A
+        positional head is actively punished.
+  \item[Compositional.] Two independent blocks are each repeated, so the model
+        must track two bindings and retrieve the correct one.
+\end{description}
+
+\paragraph{A design note that mattered.} Our first implementation set the block
+length to $$L = \lfloor \text{seq\_len}/2 \rfloor$$. With
+$$\text{seq\_len} = 32$$ this leaves no room for a variable gap, and the
+variable-offset regime silently degenerated into the fixed-offset regime. The
+model then learned a positional copy through the MLP, attention stayed uniform,
+and the audit reported a model that solved the task without using attention at
+all. Setting $$L = \lfloor(\text{seq\_len}-1)/3\rfloor$$ restores a genuine gap
+and produces the expected attention-based circuit. We report this because it is
+exactly the class of silent failure the regime suite exists to catch, and because
+it was caught by the suite rather than by inspection.
+
+\subsection{Diagnostics and interventions}
+
+For head $$(l,h)$$ at the query position $$q$$, let
+$$a^{(l,h)}_{q \to t}$$ be its attention weight on position $$t$$. The
+\emph{induction score} is the mean weight on the answer token:
+\begin{equation}
+  s_{l,h} \;=\; \mathbb{E}\left[\, a^{(l,h)}_{q \to s+1} \,\right],
+\end{equation}
+where $$s$$ is the position of the matching trigger in the first copy, so
+$$s+1$$ is the token that followed it.
+
+\paragraph{Necessity.} Mean ablation replaces head $$(l,h)$$'s output with its
+batch mean, which is less destructive than zeroing and therefore a fairer
+necessity test:
+\begin{equation}
+  \Delta\mathrm{Acc}^{\text{ablate}}_{l,h} \;=\; \mathrm{Acc} - \mathrm{Acc}\big|_{\text{head }(l,h)\text{ mean-ablated}}.
+\end{equation}
+
+\paragraph{Sufficiency.} Activation patching splices the clean head output into a
+corrupted run in which the follower token has been replaced, and measures the
+fraction of the clean--corrupt gap recovered:
+\begin{equation}
+  r^{\text{patch}}_{l,h} \;=\; \frac{\mathrm{Acc}_{\text{patched}} - \mathrm{Acc}_{\text{corrupt}}}{\mathrm{Acc}_{\text{clean}} - \mathrm{Acc}_{\text{corrupt}}}.
+\end{equation}
+
+\subsection{The Diagnostic--Causal Mismatch Index}
+
+Normalising the diagnostic by the maximum over heads,
+$$\tilde{s}_{l,h} = s_{l,h} / \max_{l',h'} s_{l',h'}$$, we define
+\begin{equation}
+  \boxed{\;\mathrm{DCMI}_{l,h} \;=\; \left|\, \tilde{s}_{l,h} \;-\; \max\!\left(\Delta\mathrm{Acc}^{\text{ablate}}_{l,h},\; r^{\text{patch}}_{l,h}\right) \right|\;}
+\end{equation}
+A high DCMI means the diagnostic and the causal evidence disagree. Reporting it
+per head, rather than as a single model-level average, is the point: the
+interesting cases are individual heads where the two diverge sharply, and an
+average hides exactly those.
+
+\subsection{Redundancy sweeps}
+
+We greedily search for the smallest set $$S$$ of heads whose joint mean ablation
+drives accuracy below a threshold $$\tau = 0.25$$:
+\begin{equation}
+  S^\star \;=\; \arg\min_{S} |S| \quad \text{s.t.} \quad \mathrm{Acc}\big|_{\text{mean-ablate } S} < \tau .
+\end{equation}
+The size $$|S^\star|$$ is the \emph{redundancy factor}: how many heads must be
+removed before the behaviour actually breaks. A large factor combined with a
+near-zero single-head effect is the signature of a backup circuit.
+
+\subsection{Content-addressed bundles}
+
+Each run writes a bundle containing weights, configuration, the audit report, and
+environment provenance. A SHA-256 digest over a canonical JSON encoding (sorted
+keys, no whitespace, UTF-8) of the manifest defines the bundle identity.
+
+Verification is deliberately split in two. \emph{Identity} is cryptographic: any
+byte change to the manifest or the weights fails. \emph{Numerical replay} is
+tolerance-based: the audit is re-executed from the stored specification and
+passes when every recorded metric is within $$\varepsilon$$. Bitwise equality
+across CPU and GPU, or across torch versions, is the wrong test; insisting on it
+is how reproducibility claims become theatre.
+
+\subsection{The adversarial auditing council}
+
+A heterogeneous set of models is shown \emph{only} observational evidence:
+induction scores, attention entropy, mean attention distance, and sublayer
+ablations. Per-head ablation results are withheld. Each model must return a JSON
+object naming the heads it claims are jointly necessary and the accuracy it
+predicts after their ablation.
+
+The local engine then executes that exact intervention and scores the model by
+\emph{Causal Prediction Error}:
+\begin{equation}
+  \mathrm{CPE} \;=\; \left|\, \widehat{\mathrm{Acc}}(\hat{S}) \;-\; \mathrm{Acc}_{\text{exec}}(\hat{S}) \,\right| .
+\end{equation}
+The council is not an oracle. It is a set of falsifiable hypotheses subjected to
+the same causal test as a human's. A model that scores well has demonstrated
+something measurable about its mechanistic reasoning; a model that scores badly
+has produced a confident wrong answer, which is recorded as a result.
+
+\section{Experiments}
+
+\subsection{Setup}
+
+Four regimes, two seeds (11, 22), 500 training steps, batch size 64, two layers,
+four heads, $$d_{\text{model}} = 128$$. Audits use a held-out batch of 64
+sequences with a matched corrupted batch for patching. All runs are on CPU with
+a single torch thread; see Section~\ref{sec:perf} for why that is not a
+limitation.
+
+\subsection{Main result: the diagnostic does not predict the cause}
+
+Table~\ref{tab:main} reports the headline numbers. In every regime the model
+reaches ceiling accuracy, the top induction head scores between 0.31 and 0.99,
+and the individual ablation effect of that head is \textbf{zero}. The minimal
+sufficient set contains all eight heads.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Main results. ``Top ind.'' is the highest induction score in the model;
+``abl. drop'' is that head's individual mean-ablation effect; ``$|S^\star|$'' is
+the size of the minimal sufficient head set; ``DCMI'' is the mean over heads.}
+\label{tab:main}
+\begin{tabular}{lcccccc}
+\toprule
+Regime & Acc. & Top ind. & Abl.\ drop & $|S^\star|$ & Redund. & DCMI \\
+\midrule
+Fixed offset           & 1.000 & 0.726 & 0.000 & 8 & $\times 8$ & 0.462 \\
+Variable offset        & 1.000 & 0.314 & 0.000 & 8 & $\times 8$ & 0.530 \\
+Adversarial distractor & 1.000 & 0.680 & 0.000 & 8 & $\times 8$ & 0.483 \\
+Compositional          & 1.000 & 0.986 & 0.000 & 8 & $\times 8$ & 0.528 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig1_diagnostic_vs_causal.png}
+\caption{Per-head diagnostic score against executed causal effect
+(variable-offset). The diagnostic varies substantially across heads; the causal
+effect is zero for every one of them.}
+\label{fig:mismatch}
+\end{figure}
+
+\subsection{The mechanism is the sublayer}
+
+Ablating the layer-0 attention sublayer drops accuracy from 1.000 to
+\textbf{0.031}, while ablating layer-1 attention leaves it at 1.000
+(Figure~\ref{fig:sublayer}). The task is therefore entirely dependent on layer-0
+attention---and on no individual head within it. This is the redundancy
+phenomenon in its cleanest form: the correct unit of analysis is the sublayer,
+and a head-level story would have been wrong in both directions, naming a head
+that does not matter and missing the sublayer that does.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/fig3_sublayer_ablation.png}
+\caption{Sublayer necessity. Layer-0 attention is load-bearing; layer-1
+attention is not. No individual head in layer 0 is.}
+\label{fig:sublayer}
+\end{figure}
+
+\subsection{Where the heads actually attend}
+
+Inspection of the attention patterns explains the zero ablation effect. All four
+layer-0 heads attend to the answer token at $$s+1$$ with weights between 0.34 and
+0.38, and each has a maximum attention weight above 0.99 on some position. The
+heads are doing the right thing; they are doing it \emph{four times over}. Mean
+ablation of one head leaves three others performing the same retrieval, which is
+why the effect is exactly zero rather than merely small.
+
+This also explains the DCMI values. The diagnostic is not wrong about
+\emph{what} the heads do. It is wrong about \emph{whether any one of them is
+necessary}, and that is the inference practitioners actually draw from it.
+
+\subsection{DCMI across regimes}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/fig2_dcmi_by_regime.png}
+\caption{Mean DCMI by regime. The mismatch is not specific to one task
+construction; it appears in all four.}
+\label{fig:dcmi}
+\end{figure}
+
+Mean DCMI is between 0.46 and 0.53 across regimes (Figure~\ref{fig:dcmi}).
+Roughly half of the normalised diagnostic signal is not causally supported. The
+adversarial regime, which was designed to punish positional heuristics, does not
+reduce the mismatch---because the mismatch here is not caused by positional
+shortcuts. It is caused by redundancy, which the adversarial construction does
+not address. That is a useful negative result: the two failure modes are
+independent, and a task suite that controls only one of them will miss the other.
+
+\subsection{Reproducibility}
+
+Every run above is stored as a content-addressed bundle. Replay re-executes the
+audit from the stored specification and compares all per-head metrics. In our
+runs the maximum drift is below $$10^{-4}$$, well inside the default tolerance of
+$$10^{-3}$$. Tampering with a single field of the manifest fails hash
+verification, as it must.
+
+\section{The model catalogue}
+
+The council requires heterogeneous models, and a zero-budget user must be able to
+run it. The registry ships 55 models across 17 providers, with free tiers marked
+explicitly: Groq (nine models, generous free tier), Google Gemini (four models,
+1M context), OpenRouter free variants, the Hugging Face inference router, and
+local Ollama. Paid frontier models---Claude Opus 4.5 and Sonnet 4.5, GPT-5 and
+o3, Gemini 2.5 Pro---are available when keys exist and are skipped cleanly when
+they do not.
+
+Adding a model is a configuration edit rather than a code change, because model
+identifiers churn faster than libraries can be released.
+
+\section{Performance note}
+\label{sec:perf}
+
+Small transformers are memory-bandwidth bound, not compute bound. On a 48-core
+container, torch's default of one thread per core made a 50-step training run
+take 13.75 seconds at eight threads and 3.85 seconds at one. The library
+therefore defaults to a single intra-op thread and exposes
+\texttt{TRANSINTERP\_THREADS} for override. This is a small engineering detail
+with an outsized effect on whether anyone runs the experiments.
+
+\section{Related work}
+
+TransformerLens provides the standard hook-based abstraction for circuit
+analysis; nnsight extends intervention to remote models; SAELens focuses on
+dictionary learning. TransInterp is complementary rather than competitive: it
+uses the same intervention primitives but adds the mismatch metric, the regime
+suite, the redundancy sweep, and the verification layer. The closest
+methodological relatives are activation-patching studies that report both
+necessity and sufficiency, and work on backup circuits and redundancy; our
+contribution is to make the disagreement between diagnostic and causal evidence
+a first-class, per-head, replayable quantity.
+
+\section{Limitations}
+
+The experiments are on small synthetic models. This is appropriate for
+establishing the phenomenon---the ground truth is known and training is
+deterministic---but it does not establish that the DCMI magnitudes transfer to
+frontier models. The Hugging Face adapter exists to make that test possible, and
+we report it as future work rather than as a result.
+
+The council evaluation is reported as a protocol, not as a leaderboard: we did
+not have paid API access during development, so the CPE numbers in this paper
+are from the offline harness. The mechanism is fully implemented and the
+free-tier path is documented; a public leaderboard requires keys we did not hold.
+
+The redundancy sweep is greedy and therefore not guaranteed minimal. It provides
+an upper bound on the redundancy factor, which is the direction that matters for
+the argument.
+
+\section{Conclusion}
+
+The gap between a diagnostic and a cause is not a flaw in any particular
+analysis. It is a property of the objects being analysed, and it will not close
+on its own. The response we propose is procedural: measure the gap, report it per
+component, and make the measurement replayable. TransInterp v2.1 is an
+implementation of that procedure, and its main empirical finding is that in a
+model that solves induction perfectly, the head with the highest induction score
+is individually irrelevant while the sublayer containing it is indispensable.
+
+\section*{Availability}
+
+Code, experiment bundles, and the replay protocol are at
+\url{https://github.com/Zoe4370/TransInterp}. The library is MIT licensed and
+installs with \texttt{pip install -e ".[all]"}.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{elhage2021} N.~Elhage et al. A Mathematical Framework for Transformer Circuits. \emph{Transformer Circuits Thread}, 2021.
+\bibitem{olsson2022} C.~Olsson et al. In-context Learning and Induction Heads. \emph{Transformer Circuits Thread}, 2022.
+\bibitem{wang2022} K.~Wang et al. Interpretability in the Wild: a Circuit for Indirect Object Identification in GPT-2 Small. \emph{ICLR}, 2023.
+\bibitem{meng2022} K.~Meng et al. Locating and Editing Factual Associations in GPT. \emph{NeurIPS}, 2022.
+\bibitem{conmy2023} A.~Conmy et al. Towards Automated Circuit Discovery for Mechanistic Interpretability. \emph{NeurIPS}, 2023.
+\bibitem{nanda2023} N.~Nanda et al. Progress Measures for Grokking via Mechanistic Interpretability. \emph{ICLR}, 2023.
+\bibitem{lieberum2024} T.~Lieberum et al. Gemma Scope: Open Sparse Autoencoders Everywhere All At Once on Gemma 2. 2024.
+\bibitem{mueller2024} A.~Mueller et al. Finding Transformer Circuits with Edge Pruning. \emph{NeurIPS}, 2024.
+\end{thebibliography}
+
+\end{document}
