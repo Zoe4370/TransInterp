@@ -313,12 +313,15 @@ smoke tests.
 
 ## Citation
 
+Paper (preprint): [TransInterp v2.1 (Zenodo)](https://doi.org/10.5281/zenodo.25317651)
+
 ```bibtex
 @misc{gumise2026transinterp,
   title  = {TransInterp v2.1: Verifiable Causal Interpretability with
             Diagnostic--Causal Mismatch Auditing and Frontier-Model Councils},
   author = {Gumise, Zoe Faith},
   year   = {2026},
+  doi    = {10.5281/zenodo.25317651},
   note   = {https://github.com/Zoe4370/TransInterp}
 }
 ```
